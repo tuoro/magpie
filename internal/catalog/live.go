@@ -1230,6 +1230,12 @@ func fetchPage(ctx context.Context, url, key string, anthropic bool, headers map
 	if res.StatusCode != http.StatusOK {
 		return nil, false, "", &ListError{URL: url, Status: res.StatusCode, StatusText: res.Status, Msg: errorMessage(b)}
 	}
+	return ReadPage(url, b, headers)
+}
+
+// ReadPage reads b, a page of the model list at url asked with headers; on
+// its own for a list with rules beside it (provider.nexusModels).
+func ReadPage(url string, b []byte, headers map[string]string) ([]Model, bool, string, error) {
 	var v struct {
 		Data    []liveModel `json:"data"`
 		Models  []liveModel `json:"models"`

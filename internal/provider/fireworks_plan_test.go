@@ -26,8 +26,9 @@ type fireworksFake struct {
 	mu           sync.Mutex
 	email, users string
 	usage        string
-	status       int   // nexusPlanUsage's, 200 when 0
-	fail         error // nexusPlanUsage doesn't answer
+	status       int                               // nexusPlanUsage's, 200 when 0
+	fail         error                             // nexusPlanUsage doesn't answer
+	reply        func(*http.Request) (int, string) // to any other path
 	asked        []string
 }
 
@@ -68,7 +69,12 @@ func (f *fireworksFake) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		io.WriteString(w, f.usage)
 	default:
-		w.WriteHeader(http.StatusNotFound)
+		status, body := http.StatusNotFound, ""
+		if f.reply != nil {
+			status, body = f.reply(r)
+		}
+		w.WriteHeader(status)
+		io.WriteString(w, body)
 	}
 	return w.Result(), nil
 }
