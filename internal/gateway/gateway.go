@@ -6780,6 +6780,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 			call.Status, call.Error, call.Usage.ErrType = http.StatusBadGateway, c.p.MaskError(void), ""
 		}
 		c.retryDeclined = hw.noRetry
+		c.tier = wentTier
 		// its vendor said it is overloaded (vendorOverloaded): it rests,
 		// longer each time (restOverload), and is asked no more than
 		// overloadAsks times in this request (overSpent), never again at

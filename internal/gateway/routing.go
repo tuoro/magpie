@@ -125,7 +125,7 @@ type forbidden struct {
 // Such a 403 may be the key's or the request's.
 func plainForbidden(c candidate, status int, body []byte) bool {
 	return status == http.StatusForbidden && failureOf(c, status, body) == failOther &&
-		!vendorOverloaded(status, body) && !modelRefused(status, body) && !codeAssistModelMissing(c.p, status, body)
+		!vendorOverloaded(status, body) && !modelRefused(status, body) && !codeAssistModelMissing(c.p, status, body) && !spotRefused(c, status)
 }
 
 // plainUnavailable says a reply is a 500, 502 or 503 that says nothing
@@ -2377,6 +2377,12 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 		// this request fails, and the key isn't set aside for it
 		return Rest{Why: why, Status: status, By: "off", Until: now}
 	}
+	spot := why == failOther && spotRefused(c, status)
+	if spot && !c.spotModel() {
+		// Spot asked for by service_tier: a rest has no tier, and the
+		// model's own would keep it from Standard, which still answers
+		return Rest{Why: why, Status: status, By: "off", Until: now}
+	}
 	if why == failOther && azureSuspended(c, status) {
 		// an Azure key that answered before, refused 401: its
 		// subscription disabled for its credit spent, back when Azure
@@ -2530,7 +2536,7 @@ func (s *Server) restAfterMarked(c candidate, status int, header http.Header, bo
 	// trial entry zcode.z.ai's firewall blocked (zcodeTrialBlocked): the
 	// account's GLM Coding Plan goes to another host
 	modelUnserved := why == failOther && (modelRefused(status, body) || codeAssistModelMissing(c.p, status, body))
-	unserved := modelUnserved || why == failOther && zcodeTrialBlocked(c, status, body)
+	unserved := modelUnserved || why == failOther && (zcodeTrialBlocked(c, status, body) || spot)
 	// the vendor too busy for the request: the model's moment, not the
 	// account's fault (vendorOverloaded)
 	overloaded := why == failOther && !unserved && c.model != "" && vendorOverloaded(status, body)

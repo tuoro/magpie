@@ -135,6 +135,8 @@ type candidate struct {
 	everyOne bool
 	// retryDeclined is the upstream reply's hint on this try only.
 	retryDeclined bool
+	// tier is the service tier this try went out at (wentTier).
+	tier string
 }
 
 // Either the user or the upstream can rule out another try (#10269).
