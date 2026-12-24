@@ -6603,15 +6603,16 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request, from provider.Pro
 		// reasoning being written, the time it went to the vendor
 		// (reasonedFrom, Anotiaww on X)
 		sentAt := nt.sentAt(began)
-		try.FirstReasoning = hw.first.reasonedFrom(began, sentAt, call.Usage.billed().Reasoning)
-		try.ReasoningHidden = hw.first.hidesReasoning(call.To, call.Usage.billed().Reasoning)
+		billed := call.Usage.billed()
+		try.FirstReasoning = hw.first.reasonedFrom(began, sentAt, billed.Reasoning, billed.Output)
+		try.ReasoningHidden = hw.first.hidesReasoning(call.To, billed.Reasoning)
 		call.ReasoningHidden = try.ReasoningHidden
 		try.Flow = hw.first.flowFor(call.Usage.Reasoning)
 		call.Flow = try.Flow
 		// the request's, from when it came as its ms are: the time before
 		// this try, the ones that failed first, is in it
 		call.TTFT, call.FirstText = sinceStart(began.Sub(start), hw.first.first), sinceStart(began.Sub(start), hw.first.text)
-		call.FirstReasoning = hw.first.reasonedFrom(start, sentAt, call.Usage.billed().Reasoning)
+		call.FirstReasoning = hw.first.reasonedFrom(start, sentAt, billed.Reasoning, billed.Output)
 		// A try that fails from here and hands the request on, to another
 		// account or member or the same one again, is in the ledger with
 		// what its vendor billed for it, as a refusal's is: a Claude

@@ -1474,7 +1474,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 				// its first reasoning, or when it went to the vendor if the
 				// stream didn't show it being written (reasonedFrom)
 				sentAt := nt.sentAt(try.Start)
-				try.FirstReasoning = first.reasonedFrom(try.Start, sentAt, uu.Reasoning)
+				try.FirstReasoning = first.reasonedFrom(try.Start, sentAt, uu.Reasoning, uu.Output)
 				try.Net = nt.timing(try.Start, 0)
 				t.ReasoningHidden = first.hidesReasoning(provider.Responses, uu.Reasoning)
 				try.ReasoningHidden = t.ReasoningHidden
@@ -1485,7 +1485,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 					t.TitleLink = &link
 				}
 				t.Output, t.Reasoning, t.TTFT, t.FirstText = out, uu.Reasoning, ttft, text
-				t.FirstReasoning = first.reasonedFrom(start, sentAt, uu.Reasoning)
+				t.FirstReasoning = first.reasonedFrom(start, sentAt, uu.Reasoning, uu.Output)
 				flow := first.flowFor(uu.Reasoning)
 				t.Flow, try.Flow = flow, flow
 				// what the reply said it ran at; the ChatGPT backend's
@@ -2016,7 +2016,7 @@ func (s *Server) codexUpstreamOn(w http.ResponseWriter, r *http.Request, rest st
 	}
 	call.TTFT, call.FirstText = first.ms()
 	uu.add(sniff.usage())
-	call.FirstReasoning = first.reasonedFrom(start, nt.sentAt(began), uu.Reasoning)
+	call.FirstReasoning = first.reasonedFrom(start, nt.sentAt(began), uu.Reasoning, uu.Output)
 	call.ReasoningHidden = first.hidesReasoning(provider.Responses, uu.Reasoning)
 	uu.Tier = servedTierAt(provider.HostOf(base), uu.Tier)
 	call.Flow = first.flowFor(uu.Reasoning)

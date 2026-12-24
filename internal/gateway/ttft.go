@@ -764,6 +764,32 @@ func (f *firstToken) reasoningMs() int64 {
 	return f.think.Milliseconds()
 }
 
+// reasoningPerAnswer is the most reasoning tokens for each answer token that
+// thoughtBegan goes by: an answer shorter than that is too small a sample of
+// how fast the model writes.
+const reasoningPerAnswer = 4
+
+// thoughtBegan is when a thought whose deltas came at once was begun, from
+// start: at the pace of the answer after it, its tokens took that long to
+// write, and the last of them came at lastThink. A fast model's short thought
+// comes in one read, and timed from the request it read a fraction of the
+// model's pace (DeepSeek V4.1 Flash on Fireworks: 59 reasoning tokens at
+// 838 ms, then 127 in 74 ms, so the thought began at 804 ms). False when the
+// answer can't say: it is under a reasoningPerAnswer-th of the thought, or
+// the stream didn't show the thought itself (a summary, sealed thinking,
+// under shownPerToken bytes for each counted token).
+func (f *firstToken) thoughtBegan(counted, total int) (time.Duration, bool) {
+	answer := total - counted
+	if f.think == 0 || f.summarized || f.sealed || f.shown < shownPerToken*counted ||
+		counted <= 0 || answer <= 0 || counted > reasoningPerAnswer*answer ||
+		f.off || len(f.flow) == 0 {
+		return 0, false
+	}
+	wrote := int64(f.flow[len(f.flow)-1].ms) - f.lastThink.Milliseconds()
+	took := time.Duration(int64(counted)*wrote/int64(answer)) * time.Millisecond
+	return min(f.lastThink-took, f.think), true
+}
+
 // shownPerToken is the fewest bytes of reasoning text a stream shows for
 // each reasoning token its vendor counted when it shows the reasoning
 // itself. Raw reasoning comes to about 3 bytes a token or more (WorkBuddy
@@ -806,12 +832,17 @@ func (f *firstToken) unseenReasoning(counted int) bool {
 // reasonedFrom is the reply's first reasoning as ms from base: its first
 // sign, or, when its stream didn't show the reasoning being written
 // (unseenReasoning), the time its request went to the vendor (out), the
-// earliest the vendor could have begun it, at least 1 and never after its
-// first content. 0 when it showed no sign and that can't be told: it wasn't
-// streamed, or there was no reasoning.
-func (f *firstToken) reasonedFrom(base, out time.Time, counted int) int64 {
+// earliest the vendor could have begun it, or when thoughtBegan puts it
+// after that; at least 1 and never after its first content. counted is the
+// vendor's reasoning tokens, total all it wrote. 0 when it showed no sign
+// and that can't be told: it wasn't streamed, or there was no reasoning.
+func (f *firstToken) reasonedFrom(base, out time.Time, counted, total int) int64 {
 	if f.first > 0 && f.unseenReasoning(counted) {
-		return min(max(out.Sub(base).Milliseconds(), 1), max(f.start.Add(f.first).Sub(base).Milliseconds(), 1))
+		from := out.Sub(base)
+		if began, ok := f.thoughtBegan(counted, total); ok {
+			from = max(from, f.start.Add(began).Sub(base))
+		}
+		return min(max(from.Milliseconds(), 1), max(f.start.Add(f.first).Sub(base).Milliseconds(), 1))
 	}
 	if f.reasoningMs() == 0 {
 		return 0

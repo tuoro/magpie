@@ -566,7 +566,13 @@ with nothing after it, a summary, or deltas that came at once
 or showed far fewer bytes than the reasoning tokens counted) is timed from
 when its request went to the vendor: its reasoning was written before the
 stream showed anything, so counting it in a window that starts after it read
-hidden-reasoning models many times their pace (Anotiaww on X). Requests
+hidden-reasoning models many times their pace (Anotiaww on X). Reasoning
+deltas that came at once are timed closer than that when the answer after
+them can say how fast the model writes: from as long before the last of them
+as their tokens took at the answer's pace, never before the request went out
+(a fast model's short thought comes in one read, and from the request it read
+a fraction of its pace). An answer under a quarter of the reasoning's tokens
+is too short to say. Requests
 recorded before v0.1.5180 count only such a reply's answer, from its first
 text, and none that then wrote only tool calls. A reply not streamed, and a burst (under 100 ms, or over 10,000 tok/s)
 tell no speed. So does a reply its vendor held back and let go in a burst at

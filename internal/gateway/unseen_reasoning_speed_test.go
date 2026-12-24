@@ -55,6 +55,11 @@ func TestUnseenReasoningTimedFromTheRequest(t *testing.T) {
 			`data: [DONE]`,
 		)
 	}
+	chatToolAfterThought := func(thought, details string) []string {
+		tool := chatTool(details)
+		tool[0] = strings.TrimPrefix(tool[0], "~")
+		return append([]string{`~data: {"choices":[{"delta":{"reasoning_content":"` + thought + `"}}]}`}, tool...)
+	}
 	// reasoning deltas, then an answer: thought is each delta's text
 	chatThought := func(thought string, reasoning int) []string {
 		return []string{
@@ -99,13 +104,18 @@ func TestUnseenReasoningTimedFromTheRequest(t *testing.T) {
 		// unseen: timed from the request; else from the first sign
 		// (sign) or the first content
 		unseen, sign bool
+		// early: ms before the first sign the answer's pace puts the start
+		early int64
 	}{
-		{"hidden reasoning, then a tool call", provider.Chat, chatTool(`,"completion_tokens_details":{"reasoning_tokens":400}`), 420, true, false},
-		{"a summary passed on as plain reasoning", provider.Chat, chatThought("first I look", 1400), 1500, true, false},
-		{"sealed thinking first", provider.Anthropic, anthropic(`{"type":"redacted_thinking","data":"sealed-test"}`), 300, true, false},
-		{"raw reasoning streamed whole", provider.Chat, chatThought(raw, 60), 160, false, true},
-		{"a thinking block's start", provider.Anthropic, anthropic(`{"type":"thinking","thinking":""}`, raw, raw), 300, false, true},
-		{"no reasoning", provider.Chat, chatTool(""), 420, false, false},
+		{"hidden reasoning, then a tool call", provider.Chat, chatTool(`,"completion_tokens_details":{"reasoning_tokens":400}`), 420, true, false, 0},
+		{"short reasoning, then a tool call", provider.Chat, chatToolAfterThought(raw, `,"completion_tokens_details":{"reasoning_tokens":20}`), 420, false, false, 50},
+		{"reasoning at the answer's pace, then a tool call", provider.Chat, chatToolAfterThought(strings.Repeat("checking the path ", 10), `,"completion_tokens_details":{"reasoning_tokens":100}`), 420, false, false, 330},
+		{"too much reasoning for the answer, then a tool call", provider.Chat, chatToolAfterThought(strings.Repeat("checking the path again ", 20), `,"completion_tokens_details":{"reasoning_tokens":400}`), 420, true, false, 0},
+		{"a summary passed on as plain reasoning", provider.Chat, chatThought("first I look", 1400), 1500, true, false, 0},
+		{"sealed thinking first", provider.Anthropic, anthropic(`{"type":"redacted_thinking","data":"sealed-test"}`), 300, true, false, 0},
+		{"raw reasoning streamed whole", provider.Chat, chatThought(raw, 60), 160, false, true, 0},
+		{"a thinking block's start", provider.Anthropic, anthropic(`{"type":"thinking","thinking":""}`, raw, raw), 300, false, true, 0},
+		{"no reasoning", provider.Chat, chatTool(""), 420, false, false, 0},
 	} {
 		for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/v1/responses"} {
 			t.Run(c.name+" "+path, func(t *testing.T) {
@@ -135,6 +145,14 @@ func TestUnseenReasoningTimedFromTheRequest(t *testing.T) {
 				lead := unseenLead.Milliseconds() / 2
 				n, w := u.Decode()
 				switch {
+				case c.early > 0:
+					ahead := u.TTFT - u.FirstReasoning
+					if ahead < c.early/2 || ahead > c.early+300 {
+						t.Fatalf("reasoning began %d ms before its first sign, want about %d: %+v", ahead, c.early, u)
+					}
+					if n != c.out || w != u.Millis-u.FirstReasoning {
+						t.Fatalf("speed %d/%d; want all %d tokens over the %d ms from the estimate: %+v", n, w, c.out, u.Millis-u.FirstReasoning, u)
+					}
 				case c.unseen:
 					// from the request going out, before the vendor's lead
 					if u.FirstReasoning <= 0 || u.FirstReasoning > u.TTFT-lead {
@@ -244,5 +262,78 @@ func TestUnseenReasoningEvidence(t *testing.T) {
 				t.Fatalf("unseen=%v; want %v (shown %d bytes, counted %d, sign %d, marked %v, sealed %v)", got, c.want, f.shown, c.counted, f.reasoningMs(), f.marked, f.sealed)
 			}
 		})
+	}
+}
+
+// A thought whose deltas came at once is timed at the pace of the answer
+// after it. The first five are replies of DeepSeek V4.1 Flash on Fireworks to
+// made-up prompts.
+func TestShortReasoningPace(t *testing.T) {
+	for _, c := range []struct {
+		name                                 string
+		why                                  string
+		think, lastThink, end                int64 // ms
+		counted, total                       int
+		marked, summarized, sealed, fewBytes bool
+		start, out                           int64 // ms after base
+		want                                 int64 // ms from base: estimate, first thought, or 1
+	}{
+		{"fast short thought", "86 reasoning over 91 ms, answer 74 over 71 ms: estimate 582, capped at first sign", 573, 664, 735, 86, 160, false, false, false, false, 0, 0, 573},
+		{"59 reasoning at answer pace", "59 at the answer's 127 over 74 ms pace: 34 ms before 838", 838, 838, 912, 59, 186, false, false, false, false, 0, 0, 804},
+		{"span zero", "20 at the answer's 174 over 54 ms pace: 6 ms before 887", 887, 887, 941, 20, 194, false, false, false, false, 0, 0, 881},
+		{"all at once", "no answer time after it; keeps the first sign", 1135, 1135, 1135, 17, 73, false, false, false, false, 0, 0, 1135},
+		{"buffered beside slow answer", "99 at the answer's 160 over 201 ms pace: 124 ms before 1400", 1399, 1400, 1601, 99, 259, false, false, false, false, 0, 0, 1276},
+		{"estimate before request", "600 reasoning at the answer's 160 over 1495 ms pace: before the request", 3000, 3005, 4500, 600, 760, false, false, false, false, 0, 0, 1},
+		{"four times the answer", "40 reasoning tokens are exactly four times the 10 answer tokens", 1000, 1000, 1050, 40, 50, false, false, false, false, 0, 0, 800},
+		{"over four times", "41 reasoning tokens are over four times the 10 answer tokens", 1000, 1000, 1050, 41, 51, false, false, false, false, 0, 0, 1},
+		{"no reasoning count", "R=0 cannot tell the pace", 573, 664, 735, 0, 160, false, false, false, false, 0, 0, 1},
+		{"no answer tokens", "A=0 cannot tell the pace", 573, 664, 735, 86, 86, false, false, false, false, 0, 0, 1},
+		{"summary", "a summary is no start", 573, 664, 735, 86, 160, false, true, false, false, 0, 0, 1},
+		{"sealed", "sealed thinking stays unseen", 573, 664, 735, 86, 160, false, false, true, false, 0, 0, 1},
+		{"few bytes", "under one shown byte per counted token is a summary", 573, 664, 735, 86, 160, false, false, false, true, 0, 0, 1},
+		{"marked start", "the start itself is evidence", 10, 10, 200, 100, 200, true, false, false, false, 0, 0, 10},
+		{"span over 100ms", "the old rule already trusts the span", 100, 220, 400, 100, 150, false, false, false, false, 0, 0, 100},
+		{"start after base, sent later", "start is 500 ms after base and sent 700 ms after base: estimate 1100 ms", 1000, 1000, 1100, 40, 50, false, false, false, false, 500, 700, 1100},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			base := time.Unix(0, 0)
+			start := base.Add(time.Duration(c.start) * time.Millisecond)
+			f := firstToken{
+				start:      start,
+				first:      time.Duration(c.think) * time.Millisecond,
+				reasoning:  time.Duration(c.think) * time.Millisecond,
+				think:      time.Duration(c.think) * time.Millisecond,
+				lastThink:  time.Duration(c.lastThink) * time.Millisecond,
+				flow:       []flowMark{{ms: int32(c.end), sum: 1}},
+				read:       1,
+				shown:      c.counted,
+				marked:     c.marked || c.sealed,
+				summarized: c.summarized,
+				sealed:     c.sealed,
+				translated: c.sealed,
+				started:    c.sealed,
+			}
+			if c.fewBytes {
+				f.shown = c.counted - 1
+			}
+			out := base.Add(time.Duration(c.out) * time.Millisecond)
+			if got := f.reasonedFrom(base, out, c.counted, c.total); got != c.want {
+				t.Fatalf("%s: reasonedFrom=%d; want %d (counted %d, total %d)", c.why, got, c.want, c.counted, c.total)
+			}
+		})
+	}
+
+	// The reads that bring a short thought come some ms apart or together:
+	// that moves its beginning by no more, not back to the request.
+	for d := range time.Duration(13) {
+		f := firstToken{
+			think:     (838 - d) * time.Millisecond,
+			lastThink: 838 * time.Millisecond,
+			flow:      []flowMark{{ms: 912, sum: 1}},
+			shown:     59,
+		}
+		if got, ok := f.thoughtBegan(59, 186); !ok || got != 804*time.Millisecond {
+			t.Fatalf("a thought first seen %d ms before its last delta began at %v, %v; want 804ms", d, got, ok)
+		}
 	}
 }
