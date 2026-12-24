@@ -375,7 +375,12 @@ came at once), sealed thinking that came whole (or an item's start that then
 showed nothing of its reasoning), or deltas with no thinking
 block or reasoning item begun before them that showed under one byte per
 counted reasoning token (a summary passed on as plain reasoning, as the
-agy-cli plugin's Gemini thoughts are; raw reasoning is about 3). In a
+agy-cli plugin's Gemini thoughts are; raw reasoning is about 3). Of these,
+deltas that came at once are timed from when the answer's pace puts the
+thought's beginning (`thoughtBegan`), if that is after the request went out:
+a fast model's short thought comes in one read, and timed from the request it
+read a fraction of the model's pace. An answer under a quarter of the
+thought's tokens (`reasoningPerAnswer`) is too short to go by. In a
 translated reply (`streamTranslated`) the client's thinking block or
 reasoning item is the translator's, so only what the upstream sent tells:
 its marks aren't trusted, and sealed thinking counts as first when the
