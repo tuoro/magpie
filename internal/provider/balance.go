@@ -2118,6 +2118,10 @@ func balanceReadMain(ctx context.Context, p Provider, seen *balanceSeen) (amount
 	// id typed as a header's name among them (userIDHeader)
 	p.Headers = userIDHeader(p.Headers)
 	src, ok := balanceSourceOf(p)
+	if !ok && fireworksBalanceKey(p) {
+		left, err := fireworksBalance(ctx, p)
+		return left, nil, nil, nil, false, !errors.Is(err, errNoBalance), err
+	}
 	if !ok && probesBalance(p) {
 		// a relay added by hand: its balance where relays tell it, or
 		// no card (balance_probe.go)
@@ -2494,7 +2498,7 @@ func KeyBalances(ctx context.Context) []SubscriptionQuota {
 		}
 		src, ok := balanceSourceOf(p)
 		zen := !ok && openCodeZen(p)
-		if !ok && !clineKeyCard(p) && !zen && !probesBalance(p) && !hasQuotaGroups(p) {
+		if !ok && !clineKeyCard(p) && !zen && !probesBalance(p) && !hasQuotaGroups(p) && !fireworksBalanceKey(p) {
 			// A key with a balance the user typed has a card of its own.
 			if p.TakesOwnBalance() {
 				for _, k := range ownBalanceKeys(p) {

@@ -463,8 +463,8 @@ func (p Provider) TakesOwnBalance() bool {
 		return false
 	}
 	src, plan := planQuotaSourceOf(p)
-	// Fireworks' pay-as-you-go keys share a Nexus plan's host, and no
-	// balance is told to them
+	// Fireworks' pay-as-you-go keys share a Nexus plan's host; their
+	// wallet is read by fireworksBalance, with a typed balance as fallback
 	return !plan || src.url == fireworksAPI
 }
 
