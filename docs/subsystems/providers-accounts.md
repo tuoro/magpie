@@ -1312,6 +1312,11 @@ Allowance readings are kept by provider, lowercased account and window in
 for up to 45 days and 6000 points per window. Failed or stale readings add
 nothing. A key's card is kept as an account's (`KeyBalances`): its windows
 whichever they are, a quota group's, ClinePass's limits or a sub2api key's.
+When providers.json is written, `store` moves a key's lines in
+quota-history.json, balance-history.json and quota-misses.json to the card
+name it now has, leaving a name two keys go by alone; a provider id rename
+moves its whole prefix. A provider whose balance is one account card for
+all its keys moves no key-named lines.
 Only a quota group's were kept before 2026-12-04, so a ClinePass card had no
 Left over time (leon38998 on Discord); the others' lines start from the
 release that keeps them, as nothing earlier was read into the file

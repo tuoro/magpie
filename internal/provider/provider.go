@@ -1368,6 +1368,9 @@ func store(f file) error {
 		recordGroups(was.Groups, f.Groups)
 	}
 	histMu.Unlock()
+	if known {
+		moveCardHistories(was.Providers, f.Providers)
+	}
 	pruneIcons(f)
 	// what agents were handed of the catalog may be out of date now
 	catalog.Touched()

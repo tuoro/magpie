@@ -102,6 +102,7 @@ func Rename(from, to string) error {
 	if err := store(f); err != nil {
 		return err
 	}
+	moveRenamedHistories(from, to)
 	// so are its StepFun, Qwen AI platform and Baidu Cloud console
 	// sign-ins, kept by provider id
 	if err := renameStepFun(from, to); err != nil {
